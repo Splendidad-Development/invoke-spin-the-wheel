@@ -209,7 +209,7 @@ class WheelPromptSeeder extends Seeder
                     'body' => 'In bio-naïve patients with active PsA, what proportion of SKYRIZI patients achieved Minimal Disease Activity (MDA) at Week 24?',
                     'options' => ['~10%', '~20%', '~25%', '~40%'],
                     'answer' => 'C',
-                    'key_message' => 'In bio-naïve patients with active PsA, ~20% of SKYRIZI patients achieved Minimal Disease Activity (MDA) at Week 24.',
+                    'key_message' => 'In bio-naïve patients with active PsA, ~25% of SKYRIZI patients achieved Minimal Disease Activity (MDA) at Week 24.',
                 ],
                 18 => [
                     'body' => 'At Week 152 in SELECT-PsA 1, approximately what proportion of patients treated with RINVOQ achieved DAPSA Low Disease Activity (LDA)?',
