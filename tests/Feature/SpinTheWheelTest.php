@@ -1,16 +1,30 @@
 <?php
 
+use App\GameOwner;
 use App\Models\Game;
 use App\Models\Player;
 use App\Models\Spin;
 use App\Models\WheelPrompt;
 use App\Wheel;
+use Database\Factories\GameFactory;
 use Database\Seeders\WheelPromptSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
 
+/** The session token of the device the tests play on. */
+const DEVICE = 'this-device';
+
 beforeEach(function () {
     $this->seed(WheelPromptSeeder::class);
+    $this->withSession([GameOwner::SESSION_KEY => DEVICE]);
 });
+
+/**
+ * A game belonging to the device the tests play on.
+ */
+function ownGame(): GameFactory
+{
+    return Game::factory()->state(['owner' => DEVICE]);
+}
 
 /**
  * @return array<string, mixed>
@@ -37,7 +51,7 @@ it('opens a new game on "Get started" and resumes it afterwards', function () {
 });
 
 it('shows both wheels with fresh segments from the seeded content', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
 
     $this->get(route('game.show', $game))
         ->assertOk()
@@ -60,7 +74,7 @@ it('shows both wheels with fresh segments from the seeded content', function () 
 });
 
 it('lands on a prompt and returns its question, options and answer', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
 
     $response = spin($game, Wheel::Question);
 
@@ -79,7 +93,7 @@ it('lands on a prompt and returns its question, options and answer', function ()
 });
 
 it('returns a named challenge with no options', function () {
-    $response = spin(Game::factory()->create(), Wheel::Challenge);
+    $response = spin(ownGame()->create(), Wheel::Challenge);
 
     $prompt = WheelPrompt::query()->where('wheel', Wheel::Challenge)->where('position', $response['spin']['position'])->sole();
 
@@ -93,7 +107,7 @@ it('returns a named challenge with no options', function () {
 });
 
 it('plays every question once, then the question wheel is finished', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
 
     $positions = collect(range(1, 20))->map(fn () => spin($game, Wheel::Question)['spin']['position']);
 
@@ -110,7 +124,7 @@ it('plays every question once, then the question wheel is finished', function ()
 });
 
 it('goes round the challenge wheel twice, each round covering all ten in random order', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
 
     $first = collect(range(1, 10))->map(fn () => spin($game, Wheel::Challenge)['spin']['position']);
 
@@ -141,7 +155,7 @@ it('goes round the challenge wheel twice, each round covering all ten in random 
 });
 
 it('tracks each wheel separately', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
 
     spin($game, Wheel::Question);
 
@@ -153,7 +167,7 @@ it('tracks each wheel separately', function () {
 
 it('skips prompts that have been switched off', function () {
     WheelPrompt::query()->where('wheel', Wheel::Question)->where('position', '>', 2)->update(['is_active' => false]);
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
 
     $positions = [spin($game, Wheel::Question)['spin']['position'], spin($game, Wheel::Question)['spin']['position']];
 
@@ -164,19 +178,19 @@ it('skips prompts that have been switched off', function () {
 it('refuses to spin a wheel with no prompts', function () {
     WheelPrompt::query()->where('wheel', Wheel::Challenge)->delete();
 
-    $this->postJson(route('spins.store', Game::factory()->create()), ['wheel' => 'challenge'])
+    $this->postJson(route('spins.store', ownGame()->create()), ['wheel' => 'challenge'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('wheel');
 });
 
 it('rejects an unknown wheel', function () {
-    $this->postJson(route('spins.store', Game::factory()->create()), ['wheel' => 'bonus'])
+    $this->postJson(route('spins.store', ownGame()->create()), ['wheel' => 'bonus'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('wheel');
 });
 
 it('saves the score sheet and drops empty rows', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
 
     $this->from(route('game.show', $game))
         ->put(route('players.update', $game), ['players' => [
@@ -194,7 +208,7 @@ it('saves the score sheet and drops empty rows', function () {
 });
 
 it('replaces the previous score sheet', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
     Player::factory()->for($game)->create(['name' => 'Old']);
 
     $this->put(route('players.update', $game), ['players' => [['name' => 'New', 'score' => 3]]]);
@@ -203,7 +217,7 @@ it('replaces the previous score sheet', function () {
 });
 
 it('needs a name for every score', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
 
     $this->put(route('players.update', $game), ['players' => [['name' => '', 'score' => 5]]])
         ->assertSessionHasErrors(['players.0.name' => 'Add a name for this score.']);
@@ -212,7 +226,7 @@ it('needs a name for every score', function () {
 });
 
 it('ranks the top ten, sharing ranks on equal scores', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
     $scores = [5, 9, 9, 2, 7, 1, 1, 0, 3, 4, 8, 6];
 
     foreach ($scores as $position => $score) {
@@ -232,7 +246,7 @@ it('ranks the top ten, sharing ranks on equal scores', function () {
 });
 
 it('restarts into a fresh game, back on the first page, and keeps the old one for reference', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
     Player::factory()->for($game)->create();
     spin($game, Wheel::Question);
 
@@ -252,7 +266,7 @@ it('restarts into a fresh game, back on the first page, and keeps the old one fo
 });
 
 it('reloads the whole page from the restart dialog', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
 
     $this->post(route('game.restart', $game), [], ['X-Inertia' => 'true'])
         ->assertStatus(409)
@@ -260,7 +274,7 @@ it('reloads the whole page from the restart dialog', function () {
 });
 
 it('does not open two games when restart is pressed twice', function () {
-    $game = Game::factory()->create();
+    $game = ownGame()->create();
 
     $this->post(route('game.restart', $game));
     $this->post(route('game.restart', $game));
@@ -269,14 +283,14 @@ it('does not open two games when restart is pressed twice', function () {
 });
 
 it('sends an old game link to the game in progress', function () {
-    $ended = Game::factory()->ended()->create();
-    $current = Game::factory()->create();
+    $ended = ownGame()->ended()->create();
+    $current = ownGame()->create();
 
     $this->get(route('game.show', $ended))->assertRedirect(route('game.show', $current));
 });
 
 it('blocks spins and scores on a game that has been restarted', function () {
-    $ended = Game::factory()->ended()->create();
+    $ended = ownGame()->ended()->create();
 
     $this->postJson(route('spins.store', $ended), ['wheel' => 'question'])->assertConflict();
     $this->put(route('players.update', $ended), ['players' => []])->assertConflict();
@@ -333,4 +347,32 @@ it('turns old multiple-choice rows into plain challenges when re-seeded', functi
         ->and($challenge->options)->toBeNull()
         ->and($challenge->answer)->toBeNull()
         ->and($challenge->key_message)->toBeNull();
+});
+
+it('gives each device its own game', function () {
+    $this->post(route('game.start'));
+    $first = Game::query()->sole();
+
+    $this->flushSession();
+    $this->post(route('game.start'))->assertRedirect(route('game.show', $second = Game::query()->latest('id')->first()));
+
+    expect($second->is($first))->toBeFalse();
+});
+
+it('keeps other devices out of a game', function () {
+    $this->post(route('game.start'));
+    $theirs = Game::query()->sole();
+
+    $this->flushSession();
+    $this->post(route('game.start'));
+    $mine = Game::query()->latest('id')->first();
+
+    $this->get(route('game.show', $theirs))->assertRedirect(route('game.show', $mine));
+    $this->postJson(route('spins.store', $theirs), ['wheel' => 'question'])->assertNotFound();
+    $this->put(route('players.update', $theirs), ['players' => [['name' => 'Intruder', 'score' => 9]]])->assertNotFound();
+    $this->post(route('game.restart', $theirs))->assertRedirect(route('game.welcome'));
+
+    expect($theirs->fresh()->hasEnded())->toBeFalse()
+        ->and($theirs->spins()->count())->toBe(0)
+        ->and($theirs->players()->count())->toBe(0);
 });

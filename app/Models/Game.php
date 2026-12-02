@@ -11,15 +11,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
- * One play-through on the event screen. "Restart" ends the current game and opens a fresh one,
- * so spins and scores from earlier sessions are kept for reference.
+ * One play-through on one device. Each device (browser session) has its own games, see App\GameOwner.
+ * "Restart" ends the current game and opens a fresh one, so spins and scores from earlier sessions
+ * are kept for reference.
  *
  * @property int $id
+ * @property string|null $owner
  * @property Carbon|null $ended_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['ended_at'])]
+#[Fillable(['owner', 'ended_at'])]
 class Game extends Model
 {
     /** @use HasFactory<GameFactory> */
@@ -59,18 +61,31 @@ class Game extends Model
         $query->whereNull('ended_at');
     }
 
+    /**
+     * @param  Builder<Game>  $query
+     */
+    public function scopeOwnedBy(Builder $query, string $owner): void
+    {
+        $query->where('owner', $owner);
+    }
+
+    public function isOwnedBy(string $owner): bool
+    {
+        return $owner !== '' && $this->owner === $owner;
+    }
+
     public function hasEnded(): bool
     {
         return $this->ended_at !== null;
     }
 
     /**
-     * The game that is currently being played, opening a new one if there is none.
+     * The game this device is currently playing, opening a new one if there is none.
      */
-    public static function current(): self
+    public static function current(string $owner): self
     {
-        return self::query()->inProgress()->latest('id')->first()
-            ?? self::query()->create();
+        return self::query()->ownedBy($owner)->inProgress()->latest('id')->first()
+            ?? self::query()->create(['owner' => $owner]);
     }
 
     /**
@@ -80,6 +95,6 @@ class Game extends Model
     {
         $this->update(['ended_at' => now()]);
 
-        return self::query()->create();
+        return self::query()->create(['owner' => $this->owner]);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\GameOwner;
 use App\Models\Game;
 use App\Models\Player;
 use App\WheelSpinner;
@@ -25,15 +26,15 @@ class GameController extends Controller
     /**
      * "Get started": carry on with the game in progress, or open a new one.
      */
-    public function start(): RedirectResponse
+    public function start(GameOwner $owner): RedirectResponse
     {
-        return to_route('game.show', Game::current());
+        return to_route('game.show', Game::current($owner->token()));
     }
 
-    public function show(Game $game, WheelSpinner $spinner): Response|RedirectResponse
+    public function show(Game $game, WheelSpinner $spinner, GameOwner $owner): Response|RedirectResponse
     {
         if ($game->hasEnded()) {
-            return to_route('game.show', Game::current());
+            return to_route('game.show', Game::current($owner->token()));
         }
 
         $players = $game->players()->get();
@@ -51,10 +52,11 @@ class GameController extends Controller
     /**
      * End the current game (spins and scores are kept), open a fresh one and go back to the first page.
      * It is a full page load, so nothing from the old game (wheel positions, dialogs, sounds) stays in the browser.
+     * Another device's game is left alone; this device just goes back to the first page.
      */
-    public function restart(Game $game): HttpResponse
+    public function restart(Game $game, GameOwner $owner): HttpResponse
     {
-        if (! $game->hasEnded()) {
+        if ($game->isOwnedBy($owner->token()) && ! $game->hasEnded()) {
             $game->restart();
         }
 
