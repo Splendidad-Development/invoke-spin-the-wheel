@@ -59,7 +59,7 @@ withDefaults(
             <slot />
         </main>
 
-        <footer
+        <!-- <footer
             class="relative z-10 flex justify-end px-6 pb-6 md:absolute md:right-[3.8rem] md:bottom-[3.25rem] md:p-0"
         >
             <img
@@ -69,6 +69,6 @@ withDefaults(
                 height="98"
                 class="h-[6.125rem] w-auto"
             />
-        </footer>
+        </footer> -->
     </div>
 </template>
